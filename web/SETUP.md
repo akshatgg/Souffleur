@@ -16,7 +16,7 @@ Already done, from the CLI, against project **`souffleur-web`**:
 Left to do, and none of it can be done from a terminal:
 
 - [ ] **Enable Google sign-in** — console only, see below
-- [ ] **Add `getsouffleur.vercel.app`** to Authorized domains
+- [ ] **Add `souffleur.akshatgg.in`** to Authorized domains
 - [ ] **Gmail app password**, then the Vercel variables
 
 Until Google sign-in is enabled the site reports `auth/configuration-not-found`
@@ -49,7 +49,7 @@ billing enabled or an OAuth client that only the console creates for you. So:
 3. Pick a support email, then **Save**
 
 Then, on the **Settings** tab of the same page, under **Authorized domains**,
-**Add domain** → `getsouffleur.vercel.app`. `localhost` is already listed. Any
+**Add domain** → `souffleur.akshatgg.in`. `localhost` is already listed. Any
 Vercel preview domain you want to sign in from needs adding too — sign-in fails
 on domains that are not listed.
 
@@ -201,8 +201,8 @@ once the live site is serving the new value. Untick the box to turn it off.
 
 ## 4. Check it
 
-    curl -s https://getsouffleur.vercel.app/free-key.json
-    curl -s -X POST 'https://getsouffleur.vercel.app/api/free?kind=chat' \
+    curl -s https://souffleur.akshatgg.in/free-key.json
+    curl -s -X POST 'https://souffleur.akshatgg.in/api/free?kind=chat' \
       -H 'content-type: application/json' \
       -H 'x-souffleur-install: 00000000-0000-4000-8000-000000000000' \
       -d '{"contents":[{"role":"user","parts":[{"text":"Say hi"}]}]}'

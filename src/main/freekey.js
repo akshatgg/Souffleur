@@ -18,7 +18,7 @@
  */
 
 const TEST = process.env.SOUFFLEUR_FREE_TEST === '1';
-const SITE = (process.env.SOUFFLEUR_SITE || (TEST ? 'http://localhost:3000' : 'https://getsouffleur.vercel.app'))
+const SITE = (process.env.SOUFFLEUR_SITE || (TEST ? 'http://localhost:3000' : 'https://souffleur.akshatgg.in'))
   .replace(/\/+$/, '');
 const SWITCH_URL = `${SITE}/free-key.json`;
 const FREE_URL = `${SITE}/api/free`;

@@ -3,9 +3,9 @@
 A *souffleur* is the theatre prompter who sits hidden in a box below the stage
 and feeds actors their forgotten lines. The audience never sees them.
 
-**[getsouffleur.vercel.app](https://getsouffleur.vercel.app)** &nbsp;·&nbsp;
+**[souffleur.akshatgg.in](https://souffleur.akshatgg.in)** &nbsp;·&nbsp;
 [Download](https://github.com/akshatgg/souffleur-releases/releases/latest) &nbsp;·&nbsp;
-[Docs](https://getsouffleur.vercel.app/docs)
+[Docs](https://souffleur.akshatgg.in/docs)
 
 This is that, for calls. A small always-on-top window that sees your screen,
 hears the room, and answers questions — while staying out of the screen-share

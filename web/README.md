@@ -45,7 +45,7 @@ came from this folder are silently replaced.
                            # sitemap lastmod — run by CI after every release
     npm run site:og        # rebuild og.png after editing packaging/og-image.html
 
-The canonical host is `https://getsouffleur.vercel.app`, hard-coded in the
+The canonical host is `https://souffleur.akshatgg.in`, hard-coded in the
 canonical tags, `og:url`s, structured data, `robots.txt` and `sitemap.xml`.
 [docs/SEO.md](../docs/SEO.md) covers how to change it, and what has to be done
 in Search Console that no file in this repo can do for you.

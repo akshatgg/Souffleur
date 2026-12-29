@@ -8,25 +8,25 @@
     {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "souffleur-ai.vercel.app" }],
-      "destination": "https://getsouffleur.vercel.app/:path*",
+      "destination": "https://souffleur.akshatgg.in/:path*",
       "permanent": true
     },
     {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "souffleur-theta.vercel.app" }],
-      "destination": "https://getsouffleur.vercel.app/:path*",
+      "destination": "https://souffleur.akshatgg.in/:path*",
       "permanent": true
     },
     {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "souffleur-akshat-guptas-projects-ee1838af.vercel.app" }],
-      "destination": "https://getsouffleur.vercel.app/:path*",
+      "destination": "https://souffleur.akshatgg.in/:path*",
       "permanent": true
     },
     {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "souffleur-git-master-akshat-guptas-projects-ee1838af.vercel.app" }],
-      "destination": "https://getsouffleur.vercel.app/:path*",
+      "destination": "https://souffleur.akshatgg.in/:path*",
       "permanent": true
     }
   ],
