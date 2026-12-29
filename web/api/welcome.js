@@ -23,7 +23,7 @@
 import nodemailer from 'nodemailer';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
-const SITE = 'https://getsouffleur.vercel.app';
+const SITE = 'https://souffleur.akshatgg.in';
 
 /* Google's signing keys for Firebase ID tokens. Built once per warm instance —
    jose caches the fetch and honours the cache headers on it. */
@@ -101,7 +101,7 @@ function welcomeMail(name) {
   const text = [
     `${name},`,
     '',
-    'Thanks for signing in at getsouffleur.vercel.app.',
+    'Thanks for signing in at souffleur.akshatgg.in.',
     '',
     'Souffleur is the prompter in the box below the stage: a small always-on-top',
     'window that reads your screen, hears the call, and answers — while staying',
@@ -121,7 +121,7 @@ function welcomeMail(name) {
   const html = `
     <div style="font:16px/1.6 -apple-system,Segoe UI,system-ui,sans-serif;color:#1a1d24;max-width:34em">
       <p>${esc(name)},</p>
-      <p>Thanks for signing in at <a href="${SITE}">getsouffleur.vercel.app</a>.</p>
+      <p>Thanks for signing in at <a href="${SITE}">souffleur.akshatgg.in</a>.</p>
       <p>Souffleur is the prompter in the box below the stage: a small always-on-top
          window that reads your screen, hears the call, and answers &mdash; while
          staying out of the screen share everyone else is watching.</p>

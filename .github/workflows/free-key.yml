@@ -54,7 +54,7 @@ jobs:
           set -euo pipefail
           want="${{ inputs.enabled }}"
           for i in $(seq 1 40); do
-            got="$(curl -fsS -H 'Cache-Control: no-cache' https://getsouffleur.vercel.app/free-key.json \
+            got="$(curl -fsS -H 'Cache-Control: no-cache' https://souffleur.akshatgg.in/free-key.json \
                    | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).enabled)}catch{console.log("unreadable")}})' \
                    || echo unreachable)"
             if [ "$got" = "$want" ]; then

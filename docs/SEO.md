@@ -16,16 +16,16 @@ can do because it needs an account.
 | `<link rel="canonical">` | On all three pages. Five hostnames serve this site; this is what tells Google which one is real |
 | JSON-LD | `SoftwareApplication` + `WebSite` + `Person` on the home page, `FAQPage` on the home and comparison pages, `TechArticle` + `BreadcrumbList` on the docs |
 
-The canonical host is **`https://getsouffleur.vercel.app`**. It appears in
+The canonical host is **`https://souffleur.akshatgg.in`**. It appears in
 `robots.txt`, `sitemap.xml`, every canonical tag, every `og:url`, and every
 `@id` in the structured data. Changing it means changing all of those — see
-*Moving to a real domain* below.
+*The domain* below.
 
 ### Why the alias redirects exist
 
 `vercel alias ls` showed five hostnames all serving the same deployment:
 
-    getsouffleur.vercel.app            <- canonical
+    souffleur.akshatgg.in            <- canonical
     souffleur-ai.vercel.app
     souffleur-theta.vercel.app
     souffleur-akshat-guptas-projects-….vercel.app
@@ -35,9 +35,7 @@ Five copies of one site is duplicate content, and it splits whatever ranking
 signal the site earns across hostnames that nobody links to on purpose.
 `web/vercel.json` now sends the other four to the canonical host with a permanent (308) redirect.
 
-If you add a custom domain later, **remove or repoint those redirect rules
-first** — they match on hostname, and a rule that catches your new domain would
-bounce it straight back to `getsouffleur.vercel.app`.
+If the domain changes, **repoint those redirect rules** to the new one.
 
 ---
 
@@ -48,7 +46,7 @@ bounce it straight back to `getsouffleur.vercel.app`.
 Nothing gets indexed reliably until Google is told the site exists.
 
 1. Open [search.google.com/search-console](https://search.google.com/search-console)
-   and add a **URL prefix** property for `https://getsouffleur.vercel.app`.
+   and add a **URL prefix** property for `https://souffleur.akshatgg.in`.
 2. Choose **HTML tag** verification. It gives you a line like
    `<meta name="google-site-verification" content="…">`.
 3. Paste it into `web/index.html` directly under the `<meta name="author">`
@@ -84,27 +82,17 @@ No amount of on-page work substitutes for this part.
 
 ---
 
-## Moving to a real domain
+## The domain
 
-`getsouffleur.vercel.app` can rank — `vercel.app` is on the Public Suffix List,
-so Google treats each subdomain as its own site rather than as a slice of
-Vercel. But a `.vercel.app` address reads as a hobby deployment to a person
-deciding whether to install something that watches their screen, and that
-matters more here than on most sites.
+The site lived at `getsouffleur.vercel.app` until December 2026, when that name
+stopped being ours and began redirecting to an unrelated product. A
+`.vercel.app` name can be lost that way, and the app asks its site whether the
+free key is on, so the address has to be one we own: `souffleur.akshatgg.in`.
 
-A domain is roughly 10–15 USD a year. If you buy one:
-
-1. Add it in the Vercel project → **Settings → Domains**, and make it the
-   production domain.
-2. Delete the four alias redirect rules in `web/vercel.json`, or change them so
-   the *old* `.vercel.app` hosts redirect to the new domain.
-3. Replace `getsouffleur.vercel.app` everywhere:
-
-       grep -rl 'getsouffleur.vercel.app' web/ packaging/ docs/ \
-         | xargs sed -i '' 's|getsouffleur\.vercel\.app|yourdomain.com|g'
-
-4. In Search Console, add the new property, submit the sitemap again, and use
-   the **Change of Address** tool so the old host's history follows you.
+In Search Console, add a property for the new host and submit its sitemap. To
+move again, replace the host in `web/`, `packaging/`, `docs/`, `README.md`,
+`src/main/freekey.js` and `.github/workflows/free-key.yml`, add it to Firebase's
+authorized domains, and release the app.
 
 ---
 
@@ -142,8 +130,8 @@ the page says.
 
 ## Checking your work
 
-    curl -s https://getsouffleur.vercel.app/robots.txt
-    curl -s https://getsouffleur.vercel.app/sitemap.xml
+    curl -s https://souffleur.akshatgg.in/robots.txt
+    curl -s https://souffleur.akshatgg.in/sitemap.xml
     curl -sI https://souffleur-ai.vercel.app/ | grep -i '^location'   # expect a 308 to the canonical host
 
 - [Rich Results Test](https://search.google.com/test/rich-results) — paste each URL

@@ -27,7 +27,7 @@ cask "souffleur" do
 
   name "Souffleur"
   desc "Screen-share-invisible AI overlay that reads your screen and hears your calls"
-  homepage "https://getsouffleur.vercel.app"
+  homepage "https://souffleur.akshatgg.in"
 
   depends_on macos: :ventura
 

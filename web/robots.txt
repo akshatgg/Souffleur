@@ -1,4 +1,4 @@
-# https://getsouffleur.vercel.app
+# https://souffleur.akshatgg.in
 # Everything here is public documentation for a free, open-source app.
 
 User-agent: *
@@ -28,4 +28,4 @@ Allow: /
 User-agent: Applebot-Extended
 Allow: /
 
-Sitemap: https://getsouffleur.vercel.app/sitemap.xml
+Sitemap: https://souffleur.akshatgg.in/sitemap.xml
