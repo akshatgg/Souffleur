@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld('souffleur', {
   startListening: () => ipcRenderer.invoke('listen:start'),
   sendPcm: (buf) => ipcRenderer.invoke('listen:pcm', buf),
   stopListening: () => ipcRenderer.invoke('listen:stop'),
+  finishHearing: () => ipcRenderer.invoke('listen:finish'),
+  downloadSpeech: () => ipcRenderer.invoke('speech:download'),
   listenState: () => ipcRenderer.invoke('listen:state'),
   clearTranscript: () => ipcRenderer.invoke('listen:clear'),
   lastHeard: () => ipcRenderer.invoke('listen:last'),
@@ -41,6 +43,8 @@ contextBridge.exposeInMainWorld('souffleur', {
   onClear: (fn) => ipcRenderer.on('hotkey:clear', () => fn()),
 
   onTranscript: (fn) => ipcRenderer.on('listen:transcript', (_e, t) => fn(t)),
+  onPartial: (fn) => ipcRenderer.on('listen:partial', (_e, t) => fn(t)),
+  onSpeechState: (fn) => ipcRenderer.on('speech:state', (_e, s) => fn(s)),
   onListenState: (fn) => ipcRenderer.on('listen:state', (_e, v) => fn(v)),
   onSpeaking: (fn) => ipcRenderer.on('listen:speaking', (_e, v) => fn(v)),
   onListenError: (fn) => ipcRenderer.on('listen:error', (_e, m) => fn(m)),

@@ -79,9 +79,9 @@ module.exports = {
         'Souffleur transcribes your own voice only when you turn on microphone capture.',
       NSCameraUsageDescription: 'Not used.',
     },
-    // Only the audio tap is native now; PDF reading moved to JavaScript so it
-    // works on every platform.
-    extraResources: [{ from: 'bin', to: 'bin', filter: ['audiotap'] }],
+    // The audio tap and the speech engine are native; PDF reading moved to
+    // JavaScript so it works on every platform.
+    extraResources: [{ from: 'bin', to: 'bin', filter: ['audiotap', 'transcriber'] }],
   },
 
   dmg: {

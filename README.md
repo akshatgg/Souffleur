@@ -131,13 +131,15 @@ is credentials, not code.
 - macOS 13+ (tested on 26.6). Windows works for the overlay; audio capture is
   macOS-only for now.
 - Node 20+
-- Xcode command line tools, to build the audio helper
+- Xcode command line tools, to build the audio helper (Swift 6.2+ for the
+  on-device speech engine, which is optional)
 
 ## Setup
 
 ```bash
 npm install
 npm run build:audio     # compiles the ScreenCaptureKit audio helper
+npm run build:speech    # optional: on-device transcription, Apple silicon only
 npm start
 ```
 
@@ -176,10 +178,23 @@ energy gate splits the stream at pauses
 one WAV per utterance → transcribed → chat box
 ```
 
+On an Apple silicon Mac with macOS 14+, the call is transcribed **on the Mac
+itself**: `transcriber` runs NVIDIA's Parakeet through
+[FluidAudio](https://github.com/FluidInference/FluidAudio) (Apache-2.0), the
+engine [FluidVoice](https://github.com/altic-dev/FluidVoice) dictates with.
+Words appear while they are still being said, and that audio is not sent
+anywhere. It understands English only and needs a 450 MB model: download it once
+under Settings → **Hearing the call**, or have FluidVoice's Parakeet v2 already
+on the Mac, in which case it is used as is.
+
+Everywhere else, for other languages, or with that setting on **Online**, each
+utterance goes to your provider after a pause.
+
 macOS has no loopback audio device, so ScreenCaptureKit is the only supported
 way to hear the far side of a call. Utterances are cut at **pauses rather than
 on a fixed clock**: a timer slices words in half and bills you for windows
-containing nothing but room tone. Anything under 900 ms is discarded as noise.
+containing nothing but room tone. Anything under 900 ms is discarded as noise,
+or under 300 ms when transcribing on the Mac, so a quick "Why?" is heard.
 
 Your microphone is **off by default** — the point is hearing them, not you. It
 can be enabled, and the two sources stay on separate channels so the transcript

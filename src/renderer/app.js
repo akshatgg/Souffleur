@@ -86,6 +86,12 @@ function paintStatus(stealth) {
 
 async function send(withScreenshot) {
   if (busy) return;
+  // Sending what is being said right now: get the end of the sentence first, or
+  // it would land in the emptied box a moment later as if it were a new one.
+  if (listening && inputEl.value && inputEl.value === autofilled) {
+    await window.souffleur.finishHearing();
+    if (busy) return;
+  }
   const text = inputEl.value.trim();
   if (!text && !withScreenshot) return;
 
@@ -97,6 +103,7 @@ async function send(withScreenshot) {
 
   inputEl.value = '';
   autofilled = '';
+  heardSoFar = '';
   inputEl.classList.remove('autofilled');
   autoGrow();
   busy = true;
@@ -200,7 +207,7 @@ function paintProvider() {
   paintModels(modelCache[p] || preset.models || []);
 
   // Claude and Copilot cannot take audio; say so where the key is chosen, not mid-call.
-  const deaf = preset.hears === false
+  const deaf = preset.hears === false && !hearsHere()
     ? ' ' + (p === 'copilot' ? 'GitHub Copilot' : 'Claude') + ' cannot hear audio, so listening to the call uses a ' +
       'Gemini or OpenAI key if you saved one, or the free key.'
     : '';
@@ -331,7 +338,60 @@ function canList() {
   return Boolean(keyState[settings.provider] || (presets[settings.provider] || {}).noKey);
 }
 
+/* ---------------------------- hearing the call ---------------------------- */
+
+let speech = { state: 'unsupported', progress: 0, error: '' };
+
+function hearsHere() {
+  return settings.hearing !== 'online' && speech.state === 'ready';
+}
+
+function paintHearing() {
+  const online = settings.hearing === 'online';
+  $('rowHearing').hidden = speech.state === 'unsupported';
+  for (const b of document.querySelectorAll('#segHearing button')) {
+    b.setAttribute('aria-pressed', String((b.dataset.h === 'online') === online));
+  }
+  $('btnSpeech').hidden = online || speech.state !== 'missing';
+
+  $('speechNote').textContent = online
+    ? 'Any language. Each sentence is sent to your provider after a pause, so it shows up a few seconds later.'
+    : speech.state === 'ready'
+      ? 'English only. Words show up as they are said, and call audio is not sent anywhere to be transcribed.'
+      : speech.state === 'downloading'
+        ? `Downloading the speech model\u2026 ${Math.round(speech.progress * 100)}%`
+        : speech.state === 'loading'
+          ? 'Loading the speech model\u2026'
+          : speech.error && speech.state !== 'missing'
+            ? `Not running: ${speech.error} The call is heard online for now.`
+            : 'English only. Shows words as they are said, once the speech model is downloaded. Until then the call is heard online.';
+}
+
+window.souffleur.onSpeechState((s) => {
+  const changed = s.state !== speech.state;
+  speech = s;
+  if (!settings) return;
+  paintHearing();
+  // The key note says who hears the call. Repainting clears the key field, so
+  // not while one is being typed.
+  if (changed && !$('apiKey').value) paintProvider();
+});
+
+function wireHearing() {
+  for (const b of document.querySelectorAll('#segHearing button')) {
+    b.onclick = async () => {
+      await patch({ hearing: b.dataset.h });
+      paintHearing();
+    };
+  }
+  $('btnSpeech').onclick = async () => {
+    const res = await window.souffleur.downloadSpeech();
+    if (res && res.ok === false) $('speechNote').textContent = `Download failed: ${res.error}`;
+  };
+}
+
 function wireSettings() {
+  wireHearing();
   $('btnModels').onclick = refreshModels;
 
   $('btnOwnKey').onclick = () => {
@@ -590,6 +650,7 @@ async function paintHotkey() {
 
 let listening = false;
 let autofilled = '';   // exact text we last placed in the composer ourselves
+let heardSoFar = '';   // the part of it that is finished lines, not a live preview
 
 /**
  * Drop what was just said into the composer so it can be sent with one Enter.
@@ -598,11 +659,13 @@ let autofilled = '';   // exact text we last placed in the composer ourselves
  * or still holds exactly what we put there. Consecutive lines from the same
  * speaker accumulate, because a question is often split across two utterances
  * ("so, quick one --" / "how would you handle this?") and replacing would throw
- * the first half away.
+ * the first half away. A live preview is replaced by the next one, and in the
+ * end by the finished line.
  */
-function fillComposer(text) {
+function fillComposer(text, live) {
   if (inputEl.value && inputEl.value !== autofilled) return;
-  autofilled = autofilled ? `${autofilled} ${text}` : text;
+  autofilled = [heardSoFar, text].filter(Boolean).join(' ');
+  if (!live) heardSoFar = autofilled;
   inputEl.value = autofilled;
   inputEl.classList.add('autofilled');
   autoGrow();
@@ -613,21 +676,27 @@ function fillComposer(text) {
  * Consecutive lines merge into the running block so a long stretch of talking
  * reads as a paragraph rather than a stack of fragments.
  */
-function addHeard(entry) {
+function addHeard(entry, live) {
   const who = entry.who || 'them';
   const text = entry.text || '';
-  const last = logEl.lastElementChild;
+  let last = logEl.lastElementChild;
 
   // Merge only within one speaker: two people running together in a single
   // block would read as one person saying both halves.
   if (last && last.classList.contains('heard')
       && last.dataset.who === who && !last.dataset.sealed) {
-    last.textContent = last.textContent + ' ' + text;
+    last.textContent = [last.dataset.said, text].filter(Boolean).join(' ');
+    // A preview taken back, with nothing finished before it.
+    if (!last.textContent) { last.remove(); return; }
+  } else if (!text) {
+    return;
   } else {
-    const el = addTurn('heard', esc(text));
-    el.dataset.who = who;
-    if (who === 'you') el.classList.add('mine');
+    last = addTurn('heard', esc(text));
+    last.dataset.who = who;
+    if (who === 'you') last.classList.add('mine');
   }
+  // What is finished, so the next preview replaces only the unfinished end.
+  if (!live) last.dataset.said = last.textContent;
   scrollDown();
 }
 
@@ -728,6 +797,8 @@ function paintListening(on) {
 
 /** Answer the most recent thing that was said, without typing it out. */
 async function answerLast() {
+  // Asked while they are still finishing the sentence: include the end of it.
+  if (listening) await window.souffleur.finishHearing();
   const heard = await window.souffleur.lastHeard();
   if (!heard) {
     addTurn('error', 'Nothing heard yet. Press Shift+Z to start listening.');
@@ -735,6 +806,7 @@ async function answerLast() {
   }
   sealHeard();
   autofilled = '';
+  heardSoFar = '';
   inputEl.value = heard;
   send(false);
 }
@@ -742,6 +814,10 @@ async function answerLast() {
 window.souffleur.onTranscript((entry) => {
   addHeard(entry);
   if ((entry.who || 'them') !== 'you') fillComposer(entry.text || '');
+});
+window.souffleur.onPartial((entry) => {
+  addHeard(entry, true);
+  if (entry.who !== 'you') fillComposer(entry.text, true);
 });
 window.souffleur.onListenHint((m) => {
   // Only say it once; a repeating hint is noise.
@@ -765,6 +841,7 @@ function wireInput() {
   inputEl.addEventListener('input', () => {
     if (inputEl.value !== autofilled) {
       autofilled = '';
+      heardSoFar = '';
       inputEl.classList.remove('autofilled');
     }
     autoGrow();
@@ -805,6 +882,8 @@ window.souffleur.onClear(clearChat);
   keyState = b.keys;
   keyStatuses = b.keyStatuses || {};
   freeOn = Boolean(b.freeKey);
+  speech = b.speech || speech;
+  paintHearing();
 
   paintStatus(b.stealth);
 

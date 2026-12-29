@@ -96,7 +96,8 @@ jobs:
 
   macos:
     needs: [prepare]
-    runs-on: macos-14
+    # Building the speech engine needs Swift 6.2, which macos-15 does not default to.
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -111,7 +112,7 @@ jobs:
 
       - run: npm ci
 
-      # The audio tap is Swift and exists only on macOS. PDF reading is
+      # The audio tap and speech engine are Swift and exist only on macOS. PDF reading is
       # JavaScript now, so it needs no helper on any platform.
       - name: Build native helpers
         run: npm run build:native
@@ -119,6 +120,7 @@ jobs:
       - name: Verify helpers were produced
         run: |
           test -x bin/audiotap || { echo "audiotap missing"; exit 1; }
+          test -x bin/transcriber || { echo "transcriber missing"; exit 1; }
 
       - run: npm test
 

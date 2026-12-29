@@ -101,6 +101,12 @@ if [ "$WANT_APP" = 1 ] && [ "$(uname -s)" = "Darwin" ] && [ ! -x bin/audiotap ];
   fi
 fi
 
+# Optional: without it the call is still heard, online and a few seconds later.
+if [ "$WANT_APP" = 1 ] && [ "$(uname -sm)" = "Darwin arm64" ] && [ ! -x bin/transcriber ]; then
+  say "building the on-device speech engine (a few minutes, once)…"
+  npm run build:speech --silent || warn "it did not build — the call will be heard online instead"
+fi
+
 # -------------------------------- cleanup ---------------------------------
 
 PIDS=()
