@@ -179,3 +179,99 @@ test('stopping and restarting external capture clears stale audio', () => {
     resolve();
   }));
 });
+
+/* ------------------------------ live preview ------------------------------ */
+
+// With speech recognised on this Mac there is no request to pay for, so what is
+// being said is shown while it is being said. Before this, a question asked
+// without a 700ms pause showed nothing for up to 20 seconds.
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+/** A Listener whose engine reports how many ms of audio it was given. */
+function liveHarness(live = true) {
+  const hear = async (wav) => `${Math.round((wav.length - 44) / 32)}ms`;
+  const l = new Listener(hear, { live: () => (live ? hear : null) });
+  const events = [];
+  l.on('partial', (e) => events.push(['partial', e.who, e.text]));
+  l.on('transcript', (e) => events.push(['final', e.who, e.text]));
+  return { l, events };
+}
+
+test('words appear while someone is still talking', async () => {
+  const { l, events } = liveHarness();
+  for (let i = 0; i < 3; i++) { l.ingest(frame(0, tone(1000))); await settle(); }
+  assert.ok(events.length >= 2, `expected previews during 3s of speech, got ${events.length}`);
+  assert.ok(events.every(([kind, who]) => kind === 'partial' && who === 'them'));
+});
+
+test('nothing is previewed when transcribing costs a request', async () => {
+  const { l, events } = liveHarness(false);
+  for (let i = 0; i < 3; i++) { l.ingest(frame(0, tone(1000))); await settle(); }
+  assert.deepStrictEqual(events, []);
+});
+
+test('a sound too short to be speech is never previewed', async () => {
+  const { l, events } = liveHarness();
+  l.ingest(frame(0, tone(200)));
+  l.ingest(frame(0, quiet(900)));
+  await settle();
+  assert.deepStrictEqual(events, [], 'a preview of a dropped clip would never be cleared');
+});
+
+test('a preview that comes back late does not follow the finished line', async () => {
+  let release;
+  const slow = () => new Promise((resolve) => { release = () => resolve('early'); });
+  const l = new Listener(async () => 'whole line', { live: () => slow });
+  const events = [];
+  l.on('partial', (e) => events.push(e.text));
+  l.on('transcript', (e) => events.push(e.text));
+  l.ingest(frame(0, tone(1500)));
+  l.ingest(frame(0, quiet(900)));
+  await settle();
+  release();
+  await settle();
+  assert.deepStrictEqual(events, ['whole line']);
+});
+
+test('finish hands over what was said without waiting for the pause', async () => {
+  const { l, events } = liveHarness();
+  l.ingest(frame(0, tone(1500)));
+  await l.finish();
+  assert.deepStrictEqual(events.at(-1), ['final', 'them', '1500ms']);
+});
+
+test('a short question is heard on this Mac, and still filtered online', async () => {
+  // "Why?" is about 400ms. Online, a clip that short is not worth a request.
+  for (const [live, expected] of [[true, 1], [false, 0]]) {
+    const { l, events } = liveHarness(live);
+    l.ingest(frame(0, tone(400)));
+    l.ingest(frame(0, quiet(900)));
+    await settle();
+    assert.strictEqual(events.filter(([kind]) => kind === 'final').length, expected, `live=${live}`);
+  }
+});
+
+test('the last word shows at once, not after the pause that ends the line', async () => {
+  const { l, events } = liveHarness();
+  l.ingest(frame(0, tone(600)));
+  await settle();
+  l.ingest(frame(0, tone(200)));     // too little for a scheduled preview
+  await settle();
+  assert.strictEqual(events.length, 1);
+  l.ingest(frame(0, quiet(200)));
+  await settle();
+  assert.deepStrictEqual(events.at(-1), ['partial', 'them', '1000ms']);
+});
+
+test('a preview that turns out to be noise is taken back', async () => {
+  const l = new Listener(async () => '', { live: () => async () => 'Yeah.' });
+  const events = [];
+  l.on('partial', (e) => events.push(e.text));
+  l.on('transcript', (e) => events.push(`final ${e.text}`));
+  l.ingest(frame(0, tone(400)));
+  await settle();
+  l.ingest(frame(0, quiet(900)));
+  await settle();
+  assert.deepStrictEqual(events, ['Yeah.', '']);
+});

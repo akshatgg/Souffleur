@@ -42,6 +42,7 @@ const DEFAULTS = {
   listenHotkey: '',        // legacy single-key setting, migrated into shortcuts
   transcribeModel: '',   // blank = pick automatically from the model list
   autoListen: false,     // start listening as soon as the app launches
+  hearing: 'auto',       // auto = on this Mac when it can, 'online' = always the provider
   captureMic: false,     // also transcribe your own voice, not just the speakers
   opacity: 0.96,
   bounds: null,

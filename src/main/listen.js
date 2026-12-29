@@ -14,6 +14,11 @@ const { EventEmitter } = require('events');
  *        v
  *   each utterance is wrapped as WAV and transcribed
  *
+ * When speech is recognised on this Mac (localspeech.js), the utterance so far
+ * is also transcribed every PREVIEW_MS, so the words show up as they are said.
+ * Without that, someone talking for 20 seconds with no real pause shows nothing
+ * for 20 seconds.
+ *
  * Splitting on silence rather than a fixed clock matters: a timer cuts words in
  * half, and it bills you for windows containing nothing but room tone.
  *
@@ -28,6 +33,7 @@ const { EventEmitter } = require('events');
 const SAMPLE_RATE = 16000;
 const BYTES_PER_SAMPLE = 2;
 const HEADER = 8;
+const WAV_HEADER = 44;
 const MAGIC0 = 0x56; // 'V'
 const MAGIC1 = 0x41; // 'A'
 
@@ -38,6 +44,11 @@ const SILENCE_RMS = 0.012;      // ~-38 dBFS; below this counts as silence
 const HANG_MS = 700;            // silence needed to close an utterance
 const MIN_UTTERANCE_MS = 900;   // shorter is a click or a cough, not speech
 const MAX_UTTERANCE_MS = 20000; // force a cut so monologues still stream
+// Used instead when speech is recognised on this Mac, where a clip costs nothing.
+const LIVE_MIN_MS = 300;        // "Why?" is ~400ms; the engine takes no less than 300
+const PREVIEW_MS = 300;         // how often to show an utterance still being said
+const PREVIEW_GROWTH = 0.05;    // each preview rereads the whole utterance, so long ones wait longer
+const PREVIEW_PAUSE_MS = 200;   // a pause this long shows the last word right away
 const FRAME_MS = 100;
 
 const frameBytes = (SAMPLE_RATE * FRAME_MS / 1000) * BYTES_PER_SAMPLE;
@@ -59,7 +70,7 @@ function frameRms(buf) {
 
 /** Minimal 16-bit PCM WAV container around raw samples. */
 function toWav(pcm, sampleRate = SAMPLE_RATE, channels = 1) {
-  const header = Buffer.alloc(44);
+  const header = Buffer.alloc(WAV_HEADER);
   header.write('RIFF', 0);
   header.writeUInt32LE(36 + pcm.length, 4);
   header.write('WAVE', 8);
@@ -76,11 +87,18 @@ function toWav(pcm, sampleRate = SAMPLE_RATE, channels = 1) {
   return Buffer.concat([header, pcm]);
 }
 
-/** Energy gate for one audio source. Emits complete utterances. */
+/**
+ * Energy gate for one audio source. Emits complete utterances, and through
+ * `onProgress` the utterance so far while it is still being said. `isLive` says
+ * whether clips are free right now, which decides how short one may be.
+ */
 class Segmenter {
-  constructor(label, onUtterance) {
+  constructor(label, onUtterance, onProgress = () => {}, isLive = () => false) {
     this.label = label;
     this.onUtterance = onUtterance;
+    this.onProgress = onProgress;
+    this.isLive = isLive;
+    this.utterance = 0;           // which one this is; moves on at every flush
     this.reset();
   }
 
@@ -89,6 +107,7 @@ class Segmenter {
     this.voiced = [];
     this.voicedMs = 0;
     this.silenceMs = 0;
+    this.previewedMs = 0;
     this.inSpeech = false;
     this.loudestSeen = 0;
     this.bytesSeen = 0;
@@ -120,6 +139,16 @@ class Segmenter {
 
       if (this.voicedMs >= MAX_UTTERANCE_MS) this.flush();
     }
+
+    // Once per push rather than per frame: a burst of audio needs one preview.
+    // Never below the floor, or a cough would show words that are then dropped.
+    const unseen = this.voicedMs - this.previewedMs;
+    const every = Math.max(PREVIEW_MS, this.voicedMs * PREVIEW_GROWTH);
+    const due = unseen >= every || (unseen > 0 && this.silenceMs >= PREVIEW_PAUSE_MS);
+    if (due && this.voicedMs >= LIVE_MIN_MS && this.isLive()) {
+      this.previewedMs = this.voicedMs;
+      this.onProgress(this.voiced, this.utterance);
+    }
   }
 
   flush() {
@@ -129,11 +158,14 @@ class Segmenter {
     this.voiced = [];
     this.voicedMs = 0;
     this.silenceMs = 0;
+    this.previewedMs = 0;
     this.inSpeech = false;
+    this.utterance += 1;
 
     if (!frames.length) return;
-    if (speechMs < MIN_UTTERANCE_MS) {
-      dbg(`${this.label}: dropped ${speechMs}ms (below ${MIN_UTTERANCE_MS}ms floor)`);
+    const floor = this.isLive() ? LIVE_MIN_MS : MIN_UTTERANCE_MS;
+    if (speechMs < floor) {
+      dbg(`${this.label}: dropped ${speechMs}ms (below ${floor}ms floor)`);
       return;
     }
     dbg(`${this.label}: utterance ${speechMs}ms -> transcribing`);
@@ -150,9 +182,17 @@ function helperPath() {
 }
 
 class Listener extends EventEmitter {
-  constructor(transcribe) {
+  /**
+   * `live` returns a transcribe function cheap enough to run on speech that is
+   * still going on, or null when there is none and each call is a paid request.
+   */
+  constructor(transcribe, { live = () => null } = {}) {
     super();
     this.transcribe = transcribe;    // async (wav) => string
+    this.live = live;
+    this.previewing = false;
+    this.shown = new Set();          // who has a preview up that no line has replaced
+    this.queued = 0;
     this.proc = null;
     this.running = false;
     this.raw = Buffer.alloc(0);
@@ -164,7 +204,11 @@ class Listener extends EventEmitter {
   segmenterFor(source) {
     const label = SOURCES[source] || `src${source}`;
     if (!this.segmenters.has(source)) {
-      this.segmenters.set(source, new Segmenter(label, (pcm, ms) => this.enqueue(label, pcm, ms)));
+      const seg = new Segmenter(label,
+        (pcm, ms) => this.enqueue(label, pcm, ms),
+        (frames, utterance) => this.preview(seg, frames, utterance),
+        () => Boolean(this.live()));
+      this.segmenters.set(source, seg);
     }
     return this.segmenters.get(source);
   }
@@ -309,19 +353,56 @@ class Listener extends EventEmitter {
     }
   }
 
+  /** Show an utterance that is still being said. A newer one replaces it. */
+  async preview(seg, frames, utterance) {
+    const hear = this.live();
+    if (!hear || this.previewing || this.queued) return;
+    this.previewing = true;
+    try {
+      const text = ((await hear(toWav(Buffer.concat(frames)))) || '').trim();
+      // Finished while this was being heard: the whole line is on its way, and
+      // showing half of it afterwards would put the same words up twice.
+      if (text && seg.utterance === utterance) {
+        this.shown.add(seg.label);
+        this.emit('partial', { who: seg.label, text });
+      }
+    } catch (err) {
+      dbg('preview failed:', err.message);   // the finished line reports for real
+    } finally {
+      this.previewing = false;
+    }
+  }
+
+  /**
+   * Transcribe what is being said now instead of waiting for the pause, for
+   * when the user asks for an answer mid-sentence. Only where that is quick: a
+   * request over the network would hold the answer up by more than it is worth.
+   */
+  async finish() {
+    if (!this.live()) return;
+    for (const s of this.segmenters.values()) s.flush();
+    await this.queue;
+  }
+
   /** One transcription at a time, in order, so lines cannot interleave. */
   enqueue(who, pcm, ms) {
     const wav = toWav(pcm);
+    this.queued += 1;
     this.queue = this.queue.then(async () => {
       try {
         const text = ((await this.transcribe(wav)) || '').trim();
         dbg(`${who}: ${ms}ms -> ${text ? JSON.stringify(text.slice(0, 80)) : '(no speech found)'}`);
+        // Heard in full, it was noise: take the preview back.
+        if (!text && this.shown.has(who)) this.emit('partial', { who, text: '' });
+        this.shown.delete(who);
         if (text) this.emit('transcript', { who, text });
       } catch (err) {
         this.emit('error', `Transcription failed: ${err.message}`);
+      } finally {
+        this.queued -= 1;
       }
     });
   }
 }
 
-module.exports = { Listener, Segmenter, toWav, frameRms, helperPath, SAMPLE_RATE, SILENCE_RMS };
+module.exports = { Listener, Segmenter, toWav, frameRms, helperPath, SAMPLE_RATE, SILENCE_RMS, WAV_HEADER };

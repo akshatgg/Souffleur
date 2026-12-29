@@ -20,6 +20,7 @@ git clone https://github.com/akshatgg/Souffleur.git
 cd Souffleur
 npm install
 npm run build:audio   # compiles the ScreenCaptureKit audio helper -> bin/audiotap
+npm run build:speech  # optional: on-device transcription, Apple silicon and Swift 6.2+
 npm start
 ```
 

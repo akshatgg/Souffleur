@@ -9,7 +9,8 @@ const { applyStealth, hideFromDock, stealthStatus } = require('./stealth');
 const { streamChat, listModels, transcribe, defaultTranscribeModel, PRESETS } = require('./providers');
 const freekey = require('./freekey');
 const updater = require('./updater');
-const { Listener } = require('./listen');
+const { Listener, WAV_HEADER } = require('./listen');
+const { LocalSpeech } = require('./localspeech');
 const persona = require('./persona');
 const store = require('./store');
 const claudeCode = require('./claudecode');
@@ -29,6 +30,7 @@ if (freekey.TEST) {
 let win = null;
 let inFlight = null; // AbortController for the active completion
 let listener = null;
+const speech = new LocalSpeech();   // hears the call on this Mac, where it can
 let lastModelList = {};        // provider -> models, used to pick a transcription model
 const transcript = [];         // { t, text } of what was heard, oldest first
 const TRANSCRIPT_KEEP = 60;
@@ -423,10 +425,24 @@ function transcribeRouteFor(s) {
 // one says it; the rest are dropped until listening is started again.
 let freeListenStopped = false;
 
+const wantsLocal = () => store.getSettings().hearing !== 'online';
+const hearHere = (wav) => speech.transcribe(wav.subarray(WAV_HEADER));
+
+speech.on('state', (s) => {
+  if (win && !win.isDestroyed()) win.webContents.send('speech:state', s);
+});
+
 function ensureListener() {
   if (listener) return listener;
 
   listener = new Listener(async (wav) => {
+    if (wantsLocal() && (speech.state === 'ready' || speech.state === 'loading')) {
+      try {
+        return await hearHere(wav);
+      } catch (err) {
+        console.error('[speech] heard online instead:', err.message);
+      }
+    }
     if (freeListenStopped) return '';
     const route = transcribeRouteFor(store.getSettings());
     if (!route) throw new Error('no API key');
@@ -439,7 +455,7 @@ function ensureListener() {
       }
       throw err;
     }
-  });
+  }, { live: () => (wantsLocal() && speech.state === 'ready' ? hearHere : null) });
 
   const toRenderer = (ch) => (payload) => {
     if (win && !win.isDestroyed()) win.webContents.send(ch, payload);
@@ -450,6 +466,7 @@ function ensureListener() {
     while (transcript.length > TRANSCRIPT_KEEP) transcript.shift();
     toRenderer('listen:transcript')({ who, text });
   });
+  listener.on('partial', toRenderer('listen:partial'));
   listener.on('hint', toRenderer('listen:hint'));
   listener.on('state', toRenderer('listen:state'));
   listener.on('state', (on) => {
@@ -511,6 +528,7 @@ ipcMain.handle('bootstrap', async () => {
     maxDocs: persona.MAX_DOCS,
     suggestedName: persona.guessName(),
     keyStorage: store.keyStorageMode(),
+    speech: speech.status(),
     stealth: stealthStatus(),
     platform: process.platform,
     // PDF reading is pure JavaScript and works everywhere. Audio capture still
@@ -529,6 +547,10 @@ ipcMain.handle('bootstrap', async () => {
 ipcMain.handle('settings:set', (_e, patch) => {
   const next = store.setSettings(patch);
   if ('shortcuts' in patch) registerShortcuts();
+  if ('hearing' in patch) {
+    if (wantsLocal()) speech.start();
+    else speech.stop();
+  }
   return next;
 });
 
@@ -630,6 +652,7 @@ ipcMain.handle('listen:pcm', (_e, buf) => {
 
 ipcMain.handle('listen:start', async () => {
   freeListenStopped = false;
+  if (wantsLocal()) speech.start();   // already loaded, unless it crashed since launch
   // Windows captures in the renderer; there is no helper to spawn.
   if (process.platform !== 'darwin') return ensureListener().startExternal();
 
@@ -653,6 +676,9 @@ ipcMain.handle('listen:start', async () => {
 });
 
 ipcMain.handle('listen:permission', () => ({ screen: screenPermission() }));
+// Resolves once anything being said right now is in the transcript.
+ipcMain.handle('listen:finish', () => listener?.finish());
+ipcMain.handle('speech:download', () => speech.download());
 ipcMain.handle('listen:stop', () => (listener ? listener.stop() : { ok: true }));
 ipcMain.handle('listen:state', () => ({
   running: Boolean(listener && listener.running),
@@ -772,6 +798,9 @@ if (!app.requestSingleInstanceLock()) {
     freeOn = store.getSettings().freeKeyOn;
     refreshSwitch();
     for (const cli of Object.values(CLIS)) cli.locate();
+    // Loaded now rather than on the first sentence: the very first load on a
+    // Mac takes around ten seconds while the system compiles the model.
+    if (wantsLocal()) speech.start();
     createWindow();
     registerShortcuts();
 
@@ -795,6 +824,7 @@ if (!app.requestSingleInstanceLock()) {
     globalShortcut.unregisterAll();
     announceLater = false;   // stopping the listener below must not open the dialog
     listener?.stop();        // never leave the capture helper running
+    speech.stop();
     installOnQuit();
   });
   // Overlay lives in the background; closing the window must not quit the app.
