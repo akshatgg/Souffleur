@@ -873,6 +873,12 @@ function wireInput() {
 
 window.souffleur.onAskWithScreenshot(() => send(true));
 window.souffleur.onClear(clearChat);
+window.souffleur.onFocusInput((leaveSettings) => {
+  // Reopening the overlay on the settings page should leave you there; asking
+  // for the box by name should not.
+  if (leaveSettings) $('settings').hidden = true;
+  if ($('settings').hidden) inputEl.focus();
+});
 /* ---------------------------------- boot ---------------------------------- */
 
 (async function boot() {

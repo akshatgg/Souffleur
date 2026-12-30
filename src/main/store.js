@@ -34,6 +34,7 @@ const DEFAULTS = {
   // machine, which is why each one is editable rather than baked in.
   shortcuts: {
     toggle:     'Shift+Space',
+    focus:      'Alt+Shift+Space',
     screenshot: 'Shift+S',
     listen:     'Shift+Z',
     answer:     'Shift+A',

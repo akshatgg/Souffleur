@@ -108,11 +108,28 @@ function createWindow() {
 function toggleVisible() {
   if (!win) return createWindow();
   if (win.isVisible()) win.hide();
-  else { win.show(); win.focus(); }
+  else { bringForward(); win.webContents.send('hotkey:focus-input', false); }
+}
+
+/** Show the overlay and make it the window that receives keystrokes. */
+function bringForward() {
+  win.show();
+  // No Dock icon, so focusing the window alone can leave the app that was in
+  // front still holding the keyboard.
+  app.focus({ steal: true });
+  win.focus();
+}
+
+/** Straight to typing, whether the overlay is hidden, behind, or in front. */
+function focusInput() {
+  if (!win) return createWindow();       // the renderer focuses the box as it boots
+  bringForward();
+  win.webContents.send('hotkey:focus-input', true);
 }
 
 const ACTIONS = {
   toggle:     { label: 'Show or hide',      run: () => toggleVisible() },
+  focus:      { label: 'Type a question',   run: () => focusInput() },
   screenshot: { label: 'Ask about screen',  run: () => win?.webContents.send('hotkey:ask-with-screenshot') },
   listen:     { label: 'Listen to the call', run: () => win?.webContents.send('hotkey:toggle-listen') },
   answer:     { label: 'Answer that',       run: () => win?.webContents.send('hotkey:answer-last') },

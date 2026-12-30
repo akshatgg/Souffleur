@@ -154,6 +154,7 @@ Keys are encrypted with the system keychain and never cross into the renderer.
 | Does | Keys |
 |---|---|
 | Show or hide the overlay | `Shift + Space` |
+| Start typing a question, from any app | `Alt + Shift + Space` |
 | Capture your screen and ask about it | `Shift + S` |
 | Start or stop listening to the call | `Shift + Z` |
 | Answer the last thing they said | `Shift + A` |

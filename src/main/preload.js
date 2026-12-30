@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('souffleur', {
   onShot: (fn) => ipcRenderer.on('chat:shot', (_e, s) => fn(s)),
   onAskWithScreenshot: (fn) => ipcRenderer.on('hotkey:ask-with-screenshot', () => fn()),
   onClear: (fn) => ipcRenderer.on('hotkey:clear', () => fn()),
+  onFocusInput: (fn) => ipcRenderer.on('hotkey:focus-input', (_e, leaveSettings) => fn(leaveSettings)),
 
   onTranscript: (fn) => ipcRenderer.on('listen:transcript', (_e, t) => fn(t)),
   onPartial: (fn) => ipcRenderer.on('listen:partial', (_e, t) => fn(t)),
