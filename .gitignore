@@ -14,3 +14,9 @@ web/.vercel/
 web/.env.local
 .vercel
 .env*
+
+# Code-signing material must never be committed; it lives in repo secrets and a
+# backup outside the repo. See docs/SIGNING.md.
+*.p12
+*.pem
+*.pfx
