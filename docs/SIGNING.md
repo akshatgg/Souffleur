@@ -44,6 +44,64 @@ not the whole answer.
 
 ---
 
+## Option A+ — A stable self-signed identity (free, stops permissions resetting)
+
+Separate from the first-launch warning is a subtler problem: with no
+certificate the build is **ad-hoc signed**, and an ad-hoc signature is derived
+from the binary, so it changes on every build. macOS keys **Screen Recording**
+and the **keychain** grant on the signature's *designated requirement*, so each
+update looks like a brand-new app and the user has to grant the permission
+again.
+
+A single self-signed certificate fixes this for free. It is not trusted by
+Gatekeeper — so it does **not** remove the first-launch warning (only Option B
+does) — but every build signed with it shares one designated requirement:
+
+```
+identifier "com.akshatgg.souffleur" and certificate root = H"<stable hash>"
+```
+
+Because that is identical on every build, macOS keeps the permission across
+updates. The build is already wired for it: if the two secrets below are
+present it signs with the certificate, otherwise it falls back to ad-hoc.
+
+### One-time setup
+
+1. Create the certificate and a password-protected `.p12`:
+
+   ```bash
+   openssl req -x509 -newkey rsa:2048 -keyout key.pem -out cert.pem -days 3650 -nodes \
+     -subj "/CN=Souffleur Self-Signed/O=akshatgg" \
+     -addext "keyUsage=critical,digitalSignature" \
+     -addext "extendedKeyUsage=critical,codeSigning" \
+     -addext "basicConstraints=critical,CA:false"
+   openssl pkcs12 -export -legacy -inkey key.pem -in cert.pem \
+     -out souffleur-signing.p12 -name "Souffleur Self-Signed" -passout pass:PASSWORD
+   ```
+
+   `-legacy` matters: without it, macOS `security import` cannot read a p12 that
+   OpenSSL 3+ writes.
+
+2. Add two repository secrets (**Settings → Secrets and variables → Actions**):
+
+   | Secret | Value |
+   |---|---|
+   | `MAC_SIGN_P12` | `base64 -i souffleur-signing.p12` |
+   | `MAC_SIGN_P12_PASSWORD` | the password from step 1 |
+
+3. Keep `souffleur-signing.p12` and its password somewhere safe outside the
+   repo. The certificate must stay the same forever: regenerating it changes the
+   designated requirement, which costs users one more permission grant.
+
+The release workflow imports it into a throwaway keychain and sets
+`MAC_SIGN_IDENTITY`, which `build/afterPack.js` signs with. Locally, export the
+same two values and `MAC_SIGN_KEYCHAIN` before `npm run dist:mac`.
+
+**The first build signed this way is still a new identity**, so users re-grant
+Screen Recording once when they install it — and never again.
+
+---
+
 ## Option B — Sign and notarise (99 USD/year, removes every macOS warning)
 
 This is the real fix. Apple scans the build and staples a ticket to it, and the
@@ -131,9 +189,10 @@ API key:
 
 > Souffleur wants to access key "souffleur Safe Storage" in your keychain.
 
-**Always Allow** silences it until the next update. A Developer ID certificate
-gives the app one identity across versions, and the prompt stops entirely — so
-notarisation fixes two things, not one.
+**Always Allow** silences it until the next update. Any stable identity — the
+free self-signed certificate in Option A+, or a Developer ID — gives the app one
+identity across versions, so the prompt stops entirely. It is the same stable
+designated requirement that keeps Screen Recording from resetting.
 
 ## What each option actually buys
 

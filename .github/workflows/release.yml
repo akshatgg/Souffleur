@@ -124,6 +124,37 @@ jobs:
 
       - run: npm test
 
+      # Sign every build with one stable, self-signed certificate so macOS keeps
+      # a user's Screen Recording and keychain grants across updates instead of
+      # resetting them. The certificate's designated requirement is identical on
+      # every build; an ad-hoc signature changes each time, which is what caused
+      # the resets. This is NOT notarisation (the first-launch warning stays, and
+      # the Homebrew cask clears it) — see docs/SIGNING.md. Without the secrets
+      # the build still works and falls back to ad-hoc.
+      - name: Set up the stable signing identity
+        env:
+          MAC_SIGN_P12: ${{ secrets.MAC_SIGN_P12 }}
+          MAC_SIGN_P12_PASSWORD: ${{ secrets.MAC_SIGN_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MAC_SIGN_P12:-}" ]; then
+            echo "No MAC_SIGN_P12 secret — building with an ad-hoc signature."
+            exit 0
+          fi
+          kc="$RUNNER_TEMP/souffleur-sign.keychain-db"
+          kcpw="$(openssl rand -base64 24)"
+          security create-keychain -p "$kcpw" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$kcpw" "$kc"
+          echo "$MAC_SIGN_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$MAC_SIGN_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kcpw" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | sed 's/[\" ]//g')
+          rm -f "$RUNNER_TEMP/cert.p12"
+          echo "MAC_SIGN_IDENTITY=Souffleur Self-Signed" >> "$GITHUB_ENV"
+          echo "MAC_SIGN_KEYCHAIN=$kc" >> "$GITHUB_ENV"
+          echo "Signing identity ready."
+
       - name: Build DMGs
         run: npm run dist:mac
 

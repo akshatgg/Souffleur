@@ -3,7 +3,7 @@ const { execFileSync } = require('child_process');
 const path = require('path');
 
 /**
- * Ad-hoc sign the macOS bundle after packaging.
+ * Sign the macOS bundle after packaging.
  *
  * Without this, the app reports as **damaged** on any Mac that downloads it —
  * not the usual "unidentified developer" warning, but a hard refusal with only
@@ -24,8 +24,21 @@ const path = require('path');
  * arm64 Macs additionally refuse to execute any binary with no signature at
  * all, so this is not optional on Apple Silicon.
  *
- * None of this replaces notarisation. It makes the app installable; a Developer
- * ID would make it open without ceremony.
+ * ── Two signing modes ───────────────────────────────────────────────────────
+ *
+ *   STABLE   When MAC_SIGN_IDENTITY names a code-signing identity (our free,
+ *            self-signed certificate — see docs/SIGNING.md), the bundle is
+ *            signed with it. macOS keys Screen Recording and keychain grants on
+ *            the signature's *designated requirement*, which for a certificate
+ *            is "<bundle id> and certificate root = H\"…\"" — identical on every
+ *            build. So the permission survives updates instead of resetting.
+ *
+ *   AD-HOC   With no identity, `--sign -` derives the signature from the binary
+ *            itself, so it changes every build. The app still installs, but
+ *            macOS treats each version as a new app and drops its permissions.
+ *
+ * Neither mode is notarisation; a Developer ID would make the app open without
+ * ceremony and is the paid alternative documented in docs/SIGNING.md.
  */
 exports.default = async function afterPack(context) {
   if (context.electronPlatformName !== 'darwin') return;
@@ -34,19 +47,24 @@ exports.default = async function afterPack(context) {
   const appPath = path.join(context.appOutDir, appName);
   const bundleId = context.packager.appInfo.id;
 
-  console.log(`  • ad-hoc signing  ${appName} as ${bundleId}`);
+  // A stable identity if one is supplied, otherwise an ad-hoc signature.
+  const identity = (process.env.MAC_SIGN_IDENTITY || '').trim();
+  const keychain = (process.env.MAC_SIGN_KEYCHAIN || '').trim();
+  const mode = identity ? `identity "${identity}"` : 'ad-hoc';
 
-  execFileSync('codesign', [
-    '--force',
-    '--deep',
-    '--sign', '-',
-    '--identifier', bundleId,
-    appPath,
-  ], { stdio: 'inherit' });
+  console.log(`  • signing  ${appName} as ${bundleId}  (${mode})`);
+
+  const args = ['--force', '--deep', '--sign', identity || '-', '--identifier', bundleId];
+  if (identity && keychain) args.push('--keychain', keychain);
+  args.push(appPath);
+  execFileSync('codesign', args, { stdio: 'inherit' });
 
   // Fail the build rather than ship something that will be called damaged.
   execFileSync('codesign', ['--verify', '--strict', '--deep', appPath], { stdio: 'inherit' });
 
-  const info = execFileSync('codesign', ['-dv', appPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  console.log(`  • signature verified (${(info.match(/Identifier=(\S+)/) || [])[1]})`);
+  // Log the designated requirement: identical across builds is what keeps a
+  // granted permission from resetting on the next update.
+  const dr = execFileSync('codesign', ['-d', '-r-', appPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const line = (dr.match(/designated =>.*/) || [''])[0].trim();
+  console.log(`  • signature verified — ${line || 'signed'}`);
 };
